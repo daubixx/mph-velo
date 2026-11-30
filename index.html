@@ -67,7 +67,7 @@ h3{font:800 17px/1.1 'Barlow Condensed',sans-serif;text-transform:uppercase;lett
 .live{display:grid;grid-template-columns:320px 1fr;gap:16px;align-items:start}
 @media(max-width:900px){.live{grid-template-columns:1fr}}
 .roster{max-height:calc(100vh - 260px);overflow:auto;display:flex;flex-direction:column;gap:6px;padding-right:2px}
-@media(max-width:900px){.roster{max-height:none;flex-direction:row;overflow-x:auto;padding-bottom:6px}}
+@media(max-width:900px){.roster{max-height:230px;flex-direction:row;flex-wrap:wrap;overflow-y:auto;padding-bottom:6px}}
 .hit{display:flex;align-items:center;gap:10px;width:100%;text-align:left;border:1.5px solid var(--line);background:#fff;border-radius:10px;padding:9px 12px}
 @media(max-width:900px){.hit{width:auto;flex:none}}
 .hit.on{border-color:var(--blue);box-shadow:0 0 0 2px var(--blue) inset;background:#F1F7FD}
@@ -280,9 +280,11 @@ function del(col,id,delIds){
 function setNet(n){if(net!==n){net=n;paintNet()}}
 function scheduleRetry(ms){clearTimeout(retryT);retryT=setTimeout(flush,ms||8000)}
 function timeoutFetch(url,opt,ms){return new Promise(function(res,rej){var t=setTimeout(function(){rej(new Error('timeout'))},ms);fetch(url,opt).then(function(r){clearTimeout(t);res(r)},function(e){clearTimeout(t);rej(e)})})}
+var lastSig='';
 function applyServer(d){
   if(!d||!d.athletes)return false;
-  raw={athletes:d.athletes,swings:d.swings||[],settings:d.settings||{}};saveCache();lastPull=Date.now();return true;
+  var nr={athletes:d.athletes,swings:d.swings||[],settings:d.settings||{}};lastPull=Date.now();
+  var sig=JSON.stringify(nr);if(sig===lastSig)return false;lastSig=sig;raw=nr;saveCache();return true;
 }
 function flush(){
   if(!TEAM)return;
@@ -310,7 +312,7 @@ function pull(){
   timeoutFetch(API+'?k='+encodeURIComponent(TEAM)+'&t='+Date.now(),{method:'GET'},20000).then(function(r){return r.json()}).then(function(d){
     if(d&&d.error==='code'){badCode();return}
     if(sending)return;
-    if(applyServer(d)){rebuild();if(S.mode!=='ready'){S.mode='ready'}if(!OB.length)setNet('ok');render()}
+    var ch=applyServer(d),first=S.mode!=='ready';if(d&&d.athletes){S.mode='ready'}if(!OB.length)setNet('ok');if(ch||first){rebuild();render()}
   }).catch(function(){setNet('off')});
 }
 function paintNet(){
@@ -512,6 +514,7 @@ function flash(t,s,pr){var el=document.getElementById('flash');el.className='fla
 function render(){
   var app=document.getElementById('app');
   var ae=document.activeElement,fid=ae&&ae.id,ss=ae&&ae.selectionStart,se=ae&&ae.selectionEnd;
+  var keep={};['f-name','f-paste','f-pin','f-ename'].forEach(function(i){var x=document.getElementById(i);if(x&&x.value)keep[i]=x.value});
   var w=weekOf(S.date);
   var h='<header class="top"><div class="hwrap"><div class="logo"><img src="'+CAS_LOGO+'" alt="Club All Star"></div>'+
     '<div class="brand"><small>Club All Star · MPH Power Development</small><div class="row"><img class="mphlogo" src="'+MPH_LOGO+'" alt="MPH"><h1>Exit Velo Tracker</h1></div></div>'+
@@ -525,6 +528,7 @@ function render(){
   h+='</main>';
   if(S.modal)h+=vModal();
   app.innerHTML=h;
+  Object.keys(keep).forEach(function(i){var x=document.getElementById(i);if(x&&!x.value)x.value=keep[i]});
   paintNet();
   if(fid){var el=document.getElementById(fid);if(el){el.focus();try{if(ss!=null)el.setSelectionRange(ss,se)}catch(e){}}}
 }
