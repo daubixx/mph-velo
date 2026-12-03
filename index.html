@@ -147,6 +147,8 @@ textarea{width:100%;min-height:120px;border:1.5px solid var(--line);border-radiu
 .swings td{font-variant-numeric:tabular-nums}
 .ro .pad,.ro .entry{opacity:.5;pointer-events:none}
 .live>*{min-width:0}
+td.avg{font:700 17px 'Barlow Condensed',sans-serif;color:var(--blue)}
+.kv .best .pr b{color:var(--navy)}
 button{touch-action:manipulation}
 .pad,.inp,.hit,nav.tabs{-webkit-user-select:none;user-select:none}
 .undo{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:10px;background:#FFF4D1;border:1px solid #F2B705;border-radius:10px;padding:8px 12px;font-size:15px}
@@ -224,7 +226,8 @@ function swingsFor(aid,filter){
   var out=[];Object.keys(S.logs).forEach(function(id){var L=S.logs[id];if(!L||L.athleteId!==aid)return;if(filter&&!filter(L))return;(L.swings||[]).forEach(function(s){out.push(s)})});
   out.sort(function(x,y){return x.t-y.t});return out;
 }
-function bests(swings){var o={};['ev','dist','la'].forEach(function(m){o[m]=bestOf(swings,m)});o.n=swings.length;return o}
+function avgOf(swings,m){var t=0,c=0;swings.forEach(function(s){if(s[m]!=null&&isFinite(s[m])){t+=+s[m];c++}});return c?t/c:null}
+function bests(swings){var o={};['ev','dist','la'].forEach(function(m){o[m]=bestOf(swings,m)});o.aev=avgOf(swings,'ev');o.adist=avgOf(swings,'dist');o.n=swings.length;return o}
 function marksFor(aid){ // swing id -> {ev:'pr'|..}
   var all=swingsFor(aid),run={ev:null,dist:null,la:null},seen={ev:false,dist:false,la:false},mk={};
   all.forEach(function(s){var r={};['ev','dist','la'].forEach(function(m){if(s[m]==null)return;if(seen[m]&&better(m,s[m],run[m]))r[m]=1;if(better(m,s[m],run[m]))run[m]=s[m];seen[m]=true});mk[s.id]=r});
@@ -614,9 +617,10 @@ function vBoard(){
   if(S.lbScope==='week'&&w==null)h+='<div class="mut">Set the Week 1 start date on the Setup tab to see weekly boards.</div>';
   else if(!rows.length)h+='<div class="mut">No swings logged here yet.</div>';
   else{
-    h+='<table><thead><tr><th>#</th><th>Hitter</th>'+ms.map(function(m){return'<th class="num sort'+(sm===m?' on':'')+'" data-act="sort" data-v="'+m+'">'+METRICS[m].label+(sm===m?' ▼':'')+'</th>'}).join('')+'<th class="num sort'+(sm==='n'?' on':'')+'" data-act="sort" data-v="n">Swings'+(sm==='n'?' ▼':'')+'</th></tr></thead><tbody>';
-    rows.forEach(function(b,i){h+='<tr class="click" data-act="openprog" data-v="'+b.a.id+'"><td class="mut">'+(i+1)+'</td><td><b>'+esc(b.a.name)+'</b> '+batsTag(b.a.bats)+' <span class="mut small">'+esc(b.a.group)+'</span></td>'+ms.map(function(m){return'<td class="num big">'+fmt(b[m])+'</td>'}).join('')+'<td class="num">'+b.n+'</td></tr>'});
-    h+='</tbody></table>';
+    var cols=[['ev','Best EV'],['aev','Avg EV']];if(S.settings.trackDist)cols.push(['dist','Best Dist'],['adist','Avg Dist']);if(S.settings.trackLA)cols.push(['la','Best LA']);cols.push(['n','Swings']);
+    h+='<div class="tw"><table><thead><tr><th>#</th><th>Hitter</th>'+cols.map(function(c){return'<th class="num sort'+(sm===c[0]?' on':'')+'" data-act="sort" data-v="'+c[0]+'">'+c[1]+(sm===c[0]?' ▼':'')+'</th>'}).join('')+'</tr></thead><tbody>';
+    rows.forEach(function(b,i){h+='<tr class="click" data-act="openprog" data-v="'+b.a.id+'"><td class="mut">'+(i+1)+'</td><td><b>'+esc(b.a.name)+'</b> '+batsTag(b.a.bats)+' <span class="mut small">'+esc(b.a.group)+'</span></td>'+cols.map(function(c){var k=c[0];return k==='n'?'<td class="num">'+b.n+'</td>':'<td class="num '+(k.charAt(0)==='a'?'avg':'big')+'">'+fmt(b[k])+'</td>'}).join('')+'</tr>'});
+    h+='</tbody></table></div><div class="hint">Avg = the average of every swing with that number in this time frame. Tap a column to sort.</div>';
     if(S.settings.trackLA)h+='<div class="hint">Best launch angle = the swing closest to the '+S.settings.laTarget+'° target.</div>';
   }
   return h+'</div>';
@@ -636,27 +640,29 @@ function vProgress(){
   var all=athList();if(!all.length)return'<div class="card empty"><b>No hitters yet</b>Add hitters on the Roster tab.</div>';
   if(!S.settings.startDate)return'<div class="card empty"><b>Set Week 1 first</b>Progress is grouped by week. Pick the date of the first class on the Setup tab.<div style="margin-top:14px"><button class="btn blue" data-act="tab" data-v="setup">Go to Setup</button></div></div>';
   if(S.prog&&S.athletes[S.prog])return vHitter(S.prog);
-  var rows=all.filter(function(a){return S.group==='All'||a.group===S.group}).map(function(a){var wk=weekly(a.id);return{a:a,wk:wk,st:status(wk),pr:bests(swingsFor(a.id))}});
-  var vals=[];rows.forEach(function(r){r.wk.forEach(function(b){if(b.ev!=null)vals.push(b.ev)})});
+  var pm=S.pMetric||'ev',ps=S.pStat||'best',K=ps==='avg'?'a'+pm:pm,U=METRICS[pm].unit;
+  var rows=all.filter(function(a){return S.group==='All'||a.group===S.group}).map(function(a){var wk=weekly(a.id);var have=[];wk.forEach(function(b){if(b[K]!=null)have.push(b[K])});return{a:a,wk:wk,st:status(wk),pr:bests(swingsFor(a.id)),ch:have.length>1?have[have.length-1]-have[0]:null}});
+  var vals=[];rows.forEach(function(r){r.wk.forEach(function(b){if(b[K]!=null)vals.push(b[K])})});
   var mn=Math.min.apply(null,vals),mx=Math.max.apply(null,vals);
   var cw=weekOf(today());
   var cnt={'Progressing':0,'Holding':0,'Needs attention':0};rows.forEach(function(r){if(cnt[r.st.t]!=null)cnt[r.st.t]++});
   var h='<div class="toolbar">'+groupChips()+'<div class="mut small" style="margin-left:auto"><span class="status st-up">'+cnt.Progressing+' progressing</span> <span class="status st-flat">'+cnt.Holding+' holding</span> <span class="status st-down">'+cnt['Needs attention']+' need attention</span></div></div>';
-  h+='<div class="card" style="overflow-x:auto"><h2>Best exit velo by week</h2><table class="heat"><thead><tr><th>Hitter</th>';
+  h+='<div class="toolbar"><div class="chips">'+[['ev','Exit Velo'],['dist','Distance']].map(function(x){return'<button class="chip'+(pm===x[0]?' on':'')+'" data-act="pmetric" data-v="'+x[0]+'">'+x[1]+'</button>'}).join('')+'</div><div class="chips">'+[['best','Best'],['avg','Average']].map(function(x){return'<button class="chip'+(ps===x[0]?' on':'')+'" data-act="pstat" data-v="'+x[0]+'">'+x[1]+'</button>'}).join('')+'</div></div>';
+  h+='<div class="card" style="overflow-x:auto"><h2>'+(ps==='avg'?'Average ':'Best ')+(pm==='ev'?'exit velo':'distance')+' by week</h2><table class="heat"><thead><tr><th>Hitter</th>';
   for(var w=1;w<=7;w++)h+='<th class="num" style="text-align:center'+(cw===w?';color:var(--navy)':'')+'">Wk '+w+'</th>';
-  h+='<th class="num">PR</th><th class="num">Change</th><th>Status</th></tr></thead><tbody>';
+  h+='<th class="num">'+(ps==='avg'?'Season avg':'Season best')+'</th><th class="num">Change</th><th>Status (EV)</th></tr></thead><tbody>';
   rows.forEach(function(r){
     h+='<tr class="click" data-act="openprog" data-v="'+r.a.id+'"><td><b>'+esc(r.a.name)+'</b> '+batsTag(r.a.bats)+' <span class="mut small">'+esc(r.a.group)+'</span></td>';
-    r.wk.forEach(function(b){h+='<td class="wk" style="'+heat(b.ev,mn,mx)+'">'+(b.ev!=null?fmt(b.ev):'<span class="mut">·</span>')+'</td>'});
-    h+='<td class="num big">'+fmt(r.pr.ev)+'</td><td class="num">'+(r.st.d!=null?(r.st.d>0?'+':'')+fmt(r.st.d)+' mph':'—')+'</td><td><span class="status '+r.st.c+'">'+r.st.t+'</span></td></tr>'});
-  h+='</tbody></table><div class="hint">Change = best exit velo in the latest week with swings minus the first week. Progressing at +'+S.settings.thr+' mph or more, Needs attention at −'+S.settings.thr+' mph or less. Tap a hitter for distance and launch angle.</div></div>';
+    r.wk.forEach(function(b){h+='<td class="wk" style="'+heat(b[K],mn,mx)+'">'+(b[K]!=null?fmt(b[K]):'<span class="mut">·</span>')+'</td>'});
+    h+='<td class="num big">'+fmt(r.pr[K])+'</td><td class="num">'+(r.ch!=null?(r.ch>0?'+':'')+fmt(r.ch)+' '+U:'—')+'</td><td><span class="status '+r.st.c+'">'+r.st.t+'</span></td></tr>'});
+  h+='</tbody></table><div class="hint">Change = the latest week with swings minus the first week, for the number shown. Status always uses best exit velo: Progressing at +'+S.settings.thr+' mph or more, Needs attention at −'+S.settings.thr+' mph or less. Tap a hitter for all their numbers.</div></div>';
   return h;
 }
 function chart(wk,m){
-  var M=METRICS[m],pts=[];wk.forEach(function(b,i){if(b[m]!=null)pts.push({w:i+1,v:b[m]})});
+  var M=METRICS[m],pts=[],apts=[];wk.forEach(function(b,i){if(b[m]!=null)pts.push({w:i+1,v:b[m]});if(m!=='la'&&b['a'+m]!=null)apts.push({w:i+1,v:b['a'+m]})});
   var W=320,H=150,pl=34,pr=10,pt=14,pb=24;
   if(!pts.length)return'<svg class="spark" viewBox="0 0 '+W+' '+H+'"><text x="'+W/2+'" y="'+H/2+'" text-anchor="middle" fill="#5A6478" font-size="13">No '+M.label.toLowerCase()+' yet</text></svg>';
-  var vs=pts.map(function(p){return p.v}),mn=Math.min.apply(null,vs),mx=Math.max.apply(null,vs);
+  var vs=pts.concat(apts).map(function(p){return p.v}),mn=Math.min.apply(null,vs),mx=Math.max.apply(null,vs);
   if(m==='la'){mn=Math.min(mn,S.settings.laTarget);mx=Math.max(mx,S.settings.laTarget)}
   var pad=Math.max(2,(mx-mn)*.15);mn-=pad;mx+=pad;
   function X(w){return pl+(w-1)*(W-pl-pr)/6}function Y(v){return pt+(1-(v-mn)/(mx-mn))*(H-pt-pb)}
@@ -664,6 +670,7 @@ function chart(wk,m){
   [mn+pad,(mn+mx)/2,mx-pad].forEach(function(v){s+='<line x1="'+pl+'" x2="'+(W-pr)+'" y1="'+Y(v)+'" y2="'+Y(v)+'" stroke="#E6EAF0"/><text x="'+(pl-6)+'" y="'+(Y(v)+4)+'" text-anchor="end" font-size="10" fill="#5A6478">'+Math.round(v)+'</text>'});
   if(m==='la')s+='<line x1="'+pl+'" x2="'+(W-pr)+'" y1="'+Y(S.settings.laTarget)+'" y2="'+Y(S.settings.laTarget)+'" stroke="#C8102E" stroke-dasharray="4 3"/>';
   for(var w=1;w<=7;w++)s+='<text x="'+X(w)+'" y="'+(H-6)+'" text-anchor="middle" font-size="10" fill="#5A6478">W'+w+'</text>';
+  if(apts.length){s+='<polyline fill="none" stroke="#6FAAD8" stroke-width="2" stroke-dasharray="5 4" points="'+apts.map(function(p){return X(p.w)+','+Y(p.v)}).join(' ')+'"/>';apts.forEach(function(p){s+='<circle cx="'+X(p.w)+'" cy="'+Y(p.v)+'" r="3" fill="#6FAAD8"/><text x="'+X(p.w)+'" y="'+(Y(p.v)+15)+'" text-anchor="middle" font-size="10" fill="#4A7FB0">'+fmt(p.v)+'</text>'})}
   s+='<polyline fill="none" stroke="#1471C2" stroke-width="2.5" stroke-linejoin="round" points="'+pts.map(function(p){return X(p.w)+','+Y(p.v)}).join(' ')+'"/>';
   pts.forEach(function(p){s+='<circle cx="'+X(p.w)+'" cy="'+Y(p.v)+'" r="4" fill="#0D2D6C"/><text x="'+X(p.w)+'" y="'+(Y(p.v)-8)+'" text-anchor="middle" font-size="10.5" font-weight="700" fill="#0D2D6C">'+fmt(p.v)+'</text>'});
   return s+'</svg>';
@@ -672,15 +679,16 @@ function vHitter(id){
   var a=S.athletes[id],wk=weekly(id),st=status(wk),pr=bests(swingsFor(id)),ms=onMetrics();
   var h='<div class="toolbar"><button class="btn ghost sm" data-act="closeprog">‹ All hitters</button></div>';
   h+='<div class="card"><div class="who"><div><div class="name">'+esc(a.name)+'</div><div class="grp">'+batsTag(a.bats)+' '+esc(a.group||'')+'</div></div><span class="status '+st.c+'" style="margin-left:auto">'+st.t+(st.d!=null?' · '+(st.d>0?'+':'')+fmt(st.d)+' mph':'')+'</span></div>';
-  h+='<div class="kv">'+ms.map(function(m){var M=METRICS[m];return'<div class="best"><div class="k">All-time best '+M.label+'</div><div class="big">'+fmt(pr[m])+(pr[m]!=null?'<small>'+M.unit+'</small>':'')+'</div><div class="pr">'+(m==='la'?'closest to '+S.settings.laTarget+'° target':'&nbsp;')+'</div></div>'}).join('')+'</div>';
-  h+='<div class="grid2">'+ms.map(function(m){return'<div><h3>'+METRICS[m].label+' · best by week</h3>'+chart(wk,m)+'</div>'}).join('')+'</div></div>';
+  h+='<div class="kv">'+ms.map(function(m){var M=METRICS[m];return'<div class="best"><div class="k">All-time best '+M.label+'</div><div class="big">'+fmt(pr[m])+(pr[m]!=null?'<small>'+M.unit+'</small>':'')+'</div><div class="pr">'+(m==='la'?'closest to '+S.settings.laTarget+'° target':'Season avg <b>'+fmt(pr['a'+m])+'</b>'+(pr['a'+m]!=null?' '+M.unit:''))+'</div></div>'}).join('')+'</div>';
+  h+='<div class="grid2">'+ms.map(function(m){return'<div><h3>'+METRICS[m].label+(m==='la'?' · best by week':' · best (solid) and average (dashed) by week')+'</h3>'+chart(wk,m)+'</div>'}).join('')+'</div></div>';
   // sessions
   var logs=Object.keys(S.logs).map(function(k){return S.logs[k]}).filter(function(L){return L.athleteId===id}).sort(function(x,y){return y.date<x.date?-1:1});
   h+='<div class="card" style="margin-top:14px"><h3>Sessions</h3>';
   if(!logs.length)h+='<div class="mut">No sessions yet.</div>';
-  else{h+='<table><thead><tr><th>Date</th><th>Week</th>'+ms.map(function(m){return'<th class="num">Best '+METRICS[m].short+'</th>'}).join('')+'<th class="num">Swings</th></tr></thead><tbody>';
-    logs.forEach(function(L){var b=bests(L.swings||[]);h+='<tr><td>'+esc(fmtDate(L.date))+'</td><td>'+esc(wkLabel(weekOf(L.date)))+'</td>'+ms.map(function(m){return'<td class="num big">'+fmt(b[m])+'</td>'}).join('')+'<td class="num">'+b.n+'</td></tr>'});
-    h+='</tbody></table>'}
+  else{var sc=[];ms.forEach(function(m){sc.push([m,'Best '+METRICS[m].short]);if(m!=='la')sc.push(['a'+m,'Avg '+METRICS[m].short])});
+    h+='<div class="tw"><table><thead><tr><th>Date</th><th>Week</th>'+sc.map(function(c){return'<th class="num">'+c[1]+'</th>'}).join('')+'<th class="num">Swings</th></tr></thead><tbody>';
+    logs.forEach(function(L){var b=bests(L.swings||[]);h+='<tr><td>'+esc(fmtDate(L.date))+'</td><td>'+esc(wkLabel(weekOf(L.date)))+'</td>'+sc.map(function(c){return'<td class="num '+(c[0].charAt(0)==='a'?'avg':'big')+'">'+fmt(b[c[0]])+'</td>'}).join('')+'<td class="num">'+b.n+'</td></tr>'});
+    h+='</tbody></table></div>'}
   return h+'</div>';
 }
 function vRoster(){
@@ -766,6 +774,8 @@ document.addEventListener('click',function(e){
     case'delsw':deleteSwing(v);break;
     case'scope':S.lbScope=v;render();break;
     case'sort':S.lbSort=v;render();break;
+    case'pmetric':S.pMetric=v;render();break;
+    case'pstat':S.pStat=v;render();break;
     case'openprog':S.prog=v;S.tab='progress';render();window.scrollTo(0,0);break;
     case'closeprog':S.prog=null;render();break;
     case'edit':S.modal={type:'edit',id:v};render();break;
