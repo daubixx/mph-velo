@@ -147,6 +147,8 @@ textarea{width:100%;min-height:120px;border:1.5px solid var(--line);border-radiu
 .swings td{font-variant-numeric:tabular-nums}
 .ro .pad,.ro .entry{opacity:.5;pointer-events:none}
 .live>*{min-width:0}
+.pwr{text-align:center;padding:4px 16px 28px;font:600 13px 'Barlow Condensed',sans-serif;letter-spacing:.14em;text-transform:uppercase;color:var(--mut)}
+.pwr b{color:var(--navy);letter-spacing:.08em;text-transform:none;font-size:15px}
 td.avg{font:700 17px 'Barlow Condensed',sans-serif;color:var(--blue)}
 .kv .best .pr b{color:var(--navy)}
 button{touch-action:manipulation}
@@ -528,7 +530,7 @@ function render(){
   if(!TEAM)h+=vCode();
   else if(S.mode==='loading')h+='<div class="empty"><b>Loading…</b>Getting your hitters and swings.</div>';
   else h+=({live:vLive,board:vBoard,progress:vProgress,roster:vRoster,setup:vSetup}[S.tab])();
-  h+='</main>';
+  h+='</main><footer class="pwr">Powered by <b>NoMaD VF&amp;P</b></footer>';
   if(S.modal)h+=vModal();
   app.innerHTML=h;
   Object.keys(keep).forEach(function(i){var x=document.getElementById(i);if(x&&!x.value)x.value=keep[i]});
