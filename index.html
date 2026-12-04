@@ -168,8 +168,8 @@ button{touch-action:manipulation}
 .undo .btn{margin-left:auto;background:#1A1300}
 .pad .log{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-left:10px;padding-right:10px}
 .datebox{display:flex;align-items:center;gap:8px;border:1.5px solid var(--line);border-radius:9px;padding:6px 6px 6px 11px;background:#fff;color:var(--ink);font-size:15px;font-weight:600}
-.pindots{display:flex;justify-content:center;gap:14px;margin:6px 0 14px}
-.pindots i{width:16px;height:16px;border-radius:50%;border:2px solid var(--navy)}
+.pindots{display:flex;justify-content:center;gap:8px;margin:6px 0 14px}
+.pindots i{width:14px;height:14px;border-radius:50%;border:2px solid var(--navy)}
 .pindots i.on{background:var(--navy)}
 .pinpad{grid-template-columns:repeat(3,1fr)}
 .tag.bats{background:#E3EEF9;color:var(--navy);margin-left:2px}
@@ -252,7 +252,10 @@ function sessLog(aid){return S.logs[logId(S.date,aid)]}
 /* ---------- storage: Google Sheet backend + offline outbox ---------- */
 var API='https://script.google.com/macros/s/AKfycbwg1fZa3eU-C5QibmHD8oXki5yd-WF_wBgvKhaH5eiNot3V9UKu1HnWlCcO3_GGsJCN/exec';
 var OB_KEY='mph-velo-outbox-v2',CACHE_KEY='mph-velo-cache-v2',CODE_KEY='mph-velo-code';
+var CODE_LEN=10; // team code length; must match the TEAM_CODE script property
 var TEAM='';try{TEAM=localStorage.getItem(CODE_KEY)||''}catch(e){}
+if(TEAM&&TEAM.length!==CODE_LEN){TEAM='';try{localStorage.removeItem(CODE_KEY)}catch(e){}}
+var codeFresh=false;
 var OB=[],net='sync',sending=false,retryT=null,pullT=null,lastPull=0,raw={athletes:{},swings:[],settings:null};
 try{OB=JSON.parse(localStorage.getItem(OB_KEY)||'[]')||[]}catch(e){OB=[]}
 if(!Array.isArray(OB))OB=[];
@@ -314,19 +317,26 @@ function flush(){
     .then(function(d){
       sending=false;
       if(d&&d.error==='code'){badCode();return}
+      if(d&&d.error==='locked'){if(serverLocked())return;setNet('off');scheduleRetry(60000);return}
       if(!d||d.ok!==true)throw new Error((d&&d.error)||'save failed');
       OB.splice(0,n);saveOB();applyServer(d);rebuild();setNet(OB.length?'sync':'ok');render();
       if(OB.length)flush();
     })
     .catch(function(){sending=false;setNet('off');scheduleRetry(8000)});
 }
-function badCode(){TEAM='';try{localStorage.removeItem(CODE_KEY)}catch(e){}S.codeErr='That team code didn’t work. Try again.';S.codeVal='';render()}
+function badCode(){TEAM='';codeFresh=false;try{localStorage.removeItem(CODE_KEY)}catch(e){}S.codeErr='That team code didn’t work. Try again.';S.codeVal='';render()}
+// Server is refusing all codes for a while after too many wrong tries.
+// A just-typed code is unverified, so send them back to the code screen; an iPad that
+// already had a working code keeps it and its unsent swings, and retries later.
+function serverLocked(){if(!codeFresh)return false;TEAM='';codeFresh=false;try{localStorage.removeItem(CODE_KEY)}catch(e){}S.codeErr='Too many wrong codes were tried. Wait 15 minutes, then try again.';S.codeVal='';render();return true}
 function pull(){
   if(!TEAM)return;
   if(sending||document.hidden)return;
   if(navigator.onLine===false){setNet('off');return}
   timeoutFetch(API+'?k='+encodeURIComponent(TEAM)+'&t='+Date.now(),{method:'GET'},20000).then(function(r){return r.json()}).then(function(d){
     if(d&&d.error==='code'){badCode();return}
+    if(d&&d.error==='locked'){if(!serverLocked())setNet('off');return}
+    if(d&&d.athletes)codeFresh=false;
     if(sending)return;
     var ch=applyServer(d),first=S.mode!=='ready';if(d&&d.athletes){S.mode='ready'}if(!OB.length)setNet('ok');if(ch||first){rebuild();render()}
   }).catch(function(){setNet('off')});
@@ -550,11 +560,11 @@ function render(){
 }
 function vCode(){var v=S.codeVal||'';
   return'<div class="card" style="max-width:380px;margin:30px auto;text-align:center"><h2>Enter team code</h2><p class="mut" style="margin-top:0">You only do this once on this iPad.</p>'+
-  '<div class="pindots">'+[0,1,2,3].map(function(i){return'<i class="'+(i<v.length?'on':'')+'"></i>'}).join('')+'</div>'+
+  '<div class="pindots">'+Array.apply(null,Array(CODE_LEN)).map(function(_,i){return i}).map(function(i){return'<i class="'+(i<v.length?'on':'')+'"></i>'}).join('')+'</div>'+
   (S.codeErr?'<div style="color:var(--bad);font-weight:700;margin-bottom:8px">'+esc(S.codeErr)+'</div>':'')+
   '<div class="pad pinpad">'+['1','2','3','4','5','6','7','8','9','','0','bk'].map(function(k){return k===''?'<span></span>':'<button data-act="codekey" data-v="'+k+'"'+(k==='bk'?' class="fn"':'')+'>'+(k==='bk'?'\u232b':k)+'</button>'}).join('')+'</div></div>'}
-function codeKey(k){var v=S.codeVal||'';if(k==='bk')v=v.slice(0,-1);else if(v.length<4)v+=k;S.codeVal=v;S.codeErr='';
-  if(v.length===4){TEAM=v;try{localStorage.setItem(CODE_KEY,v)}catch(e){}S.codeVal='';S.mode=loadCache()?(rebuild(),'ready'):'loading';render();pull();flush();return}
+function codeKey(k){var v=S.codeVal||'';if(k==='bk')v=v.slice(0,-1);else if(v.length<CODE_LEN)v+=k;S.codeVal=v;S.codeErr='';
+  if(v.length===CODE_LEN){TEAM=v;codeFresh=true;try{localStorage.setItem(CODE_KEY,v)}catch(e){}S.codeVal='';S.mode=loadCache()?(rebuild(),'ready'):'loading';render();pull();flush();return}
   render()}
 function groupChips(){
   var g=['All'].concat(S.settings.groups||[]);
