@@ -1,4 +1,11 @@
 <!DOCTYPE html>
+<!--
+  MPH Velo Tracker
+  Copyright (c) 2026 Noah Daubin d/b/a NoMaD VF&P. All rights reserved.
+  Proprietary and confidential. Viewing this source grants no license.
+  No copying, rebranding, redistribution, or use for AI/ML training.
+  See LICENSE.
+-->
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -9,7 +16,10 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
 <meta name="apple-mobile-web-app-title" content="MPH Velo">
 <meta name="theme-color" content="#0D2D6C">
-<meta name="robots" content="noindex,nofollow">
+<meta name="robots" content="noindex,nofollow,noarchive,noai,noimageai">
+<meta name="copyright" content="© 2026 Noah Daubin d/b/a NoMaD VF&amp;P. All rights reserved.">
+<meta name="author" content="Noah Daubin d/b/a NoMaD VF&amp;P">
+<meta name="tdm-reservation" content="1">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" type="image/png" href="icon-192.png">
 <link rel="manifest" href="manifest.json">
@@ -149,6 +159,7 @@ textarea{width:100%;min-height:120px;border:1.5px solid var(--line);border-radiu
 .live>*{min-width:0}
 .pwr{text-align:center;padding:4px 16px 28px;font:600 13px 'Barlow Condensed',sans-serif;letter-spacing:.14em;text-transform:uppercase;color:var(--mut)}
 .pwr b{color:var(--navy);letter-spacing:.08em;text-transform:none;font-size:15px}
+.pwr .cpy{display:block;margin-top:4px;font:500 11px 'Barlow',sans-serif;letter-spacing:.02em;text-transform:none;opacity:.8}
 td.avg{font:700 17px 'Barlow Condensed',sans-serif;color:var(--blue)}
 .kv .best .pr b{color:var(--navy)}
 button{touch-action:manipulation}
@@ -530,7 +541,7 @@ function render(){
   if(!TEAM)h+=vCode();
   else if(S.mode==='loading')h+='<div class="empty"><b>Loading…</b>Getting your hitters and swings.</div>';
   else h+=({live:vLive,board:vBoard,progress:vProgress,roster:vRoster,setup:vSetup}[S.tab])();
-  h+='</main><footer class="pwr">Powered by <b>NoMaD VF&amp;P</b></footer>';
+  h+='</main><footer class="pwr">Powered by <b>NoMaD VF&amp;P</b><span class="cpy">© 2026 Noah Daubin d/b/a NoMaD VF&amp;P. All rights reserved.</span></footer>';
   if(S.modal)h+=vModal();
   app.innerHTML=h;
   Object.keys(keep).forEach(function(i){var x=document.getElementById(i);if(x&&!x.value)x.value=keep[i]});
